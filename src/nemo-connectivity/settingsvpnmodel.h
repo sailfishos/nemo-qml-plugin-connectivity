@@ -56,6 +56,11 @@ public:
         ConnectedRole = VpnModel::VpnRole + 1
     };
 
+    struct WireGuardSection {
+        QString name;
+        QMap<QString, QString> values;
+    };
+
     QHash<int, QByteArray> roleNames() const override;
     QVariant data(const QModelIndex &index, int role) const override;
 
@@ -103,7 +108,8 @@ private:
     bool processPppdProvisioningFile(QFile &provisioningFile, QVariantMap &result);
     QVariantMap processL2tpProvisioningFile(QFile &provisioningFile);
     QVariantMap processPbkProvisioningFile(QFile &provisioningFile, const QString &type);
-    QVariantMap processWireGuardProvisioningFile(const QFile &provisioningFile);
+    QList<WireGuardSection> getWireGuardGroups(QFile &provisioningFile);
+    QVariantMap processWireGuardProvisioningFile(QFile &provisioningFile);
     void updateBestState(VpnConnection::ConnectionState maxState);
     void trackConnection(VpnConnection *connection);
 
