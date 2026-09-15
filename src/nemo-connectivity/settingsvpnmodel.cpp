@@ -1500,21 +1500,32 @@ QVariantMap SettingsVpnModel::processWireGuardProvisioningFile(QFile &provisioni
                 //rv.insert(QStringLiteral("WireGuard.FwMark")), values.value(QStringLiteral("FwMark"));
         } else if (group.name == QStringLiteral("Peer")) {
             QString wgPeer = QStringLiteral("WireGuard.Peer%1.").arg(peerCount);
+            int valueCount = 0;
 
-            if (values.contains("PublicKey"))
+            if (values.contains("PublicKey")) {
                 rv.insert(wgPeer + QStringLiteral("PublicKey"),
                         values.value(QStringLiteral("PublicKey")));
+                valueCount++;
+            }
 
             /* Optionals */
-            if (values.contains(QStringLiteral("PresharedKey")))
+            if (values.contains(QStringLiteral("PresharedKey"))) {
                 rv.insert(wgPeer + QStringLiteral("PresharedKey"),
                         values.value(QStringLiteral("PresharedKey")));
-            if (values.contains(QStringLiteral("AllowedIPs")))
+                valueCount++;
+            }
+
+            if (values.contains(QStringLiteral("AllowedIPs"))) {
                 rv.insert(wgPeer + QStringLiteral("AllowedIPs"),
                         values.value(QStringLiteral("AllowedIPs")));
-            if (values.contains(QStringLiteral("PersistentKeepalive")))
+                valueCount++;
+            }
+
+            if (values.contains(QStringLiteral("PersistentKeepalive"))) {
                 rv.insert(wgPeer + QStringLiteral("PersistentKeepalive"),
                         values.value(QStringLiteral("PersistentKeepalive")));
+                valueCount++;
+            }
 
             if (values.contains(QStringLiteral("Endpoint"))) {
                 QString endpoint = values.value(QStringLiteral("Endpoint"));
@@ -1526,9 +1537,13 @@ QVariantMap SettingsVpnModel::processWireGuardProvisioningFile(QFile &provisioni
                         rv.insert(QStringLiteral("Host"), endpointUrl.host());
 
                     rv.insert(wgPeer + QStringLiteral("Endpoint"), endpointUrl.host());
+                    /* Host is just backwards compatibility equal to endpoint, count as one. */
+                    valueCount++;
+
                     /* Port 0 is a wildcard and should not be used, -1 means it cannot be parsed */
                     rv.insert(wgPeer + QStringLiteral("EndpointPort"), endpointUrl.port() > 0 ?
                             QString::number(endpointUrl.port()) : QStringLiteral("51820"));
+                    valueCount++;
                 /* Parsing failed, try if the address is an IPv6 address without brackets. */
                 } else if (!endpoint.startsWith('[') && endpoint.indexOf(']') == -1) {
                     /* Add the IPv6 address as is, otherwise mark being as an invalid within <> */
@@ -1539,17 +1554,23 @@ QVariantMap SettingsVpnModel::processWireGuardProvisioningFile(QFile &provisioni
                             rv.insert(QStringLiteral("Host"), endpoint);
 
                         rv.insert(wgPeer + QStringLiteral("Endpoint"), endpoint);
+                        /* Host is just backwards compatibility equal to endpoint, count as one. */
+                        valueCount++;
                     } else {
-                        if (!peerCount)
+                        if (!peerCount) {
                             rv.insert(QStringLiteral("Host"), "<" + endpoint + ">");
+                            valueCount++;
+                        }
                         /* Do not add invalid endpoints */
                     }
 
                     rv.insert(wgPeer + QStringLiteral("EndpointPort"), QStringLiteral("51820"));
+                    valueCount++;
                 }
             }
 
-            peerCount++;
+            if (valueCount)
+                peerCount++;
         }
     }
 
