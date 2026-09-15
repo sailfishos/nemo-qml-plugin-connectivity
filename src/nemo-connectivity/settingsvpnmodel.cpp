@@ -1434,79 +1434,149 @@ QVariantMap SettingsVpnModel::processPbkProvisioningFile(QFile &provisioningFile
     return rv;
 }
 
-QVariantMap SettingsVpnModel::processWireGuardProvisioningFile(const QFile &provisioningFile)
+QList<SettingsVpnModel::WireGuardSection> SettingsVpnModel::getWireGuardGroups(QFile &provisioningFile)
+{
+    QList<WireGuardSection> sections;
+    int currentSection = -1;
+
+    QTextStream stream(&provisioningFile);
+
+    while (!stream.atEnd()) {
+        QString line = stream.readLine().trimmed();
+
+        if (line.isEmpty() || line.startsWith('#'))
+            continue;
+
+        if (line.startsWith('[') && line.endsWith(']')) {
+            sections.append(WireGuardSection());
+            currentSection = sections.size() - 1;
+            sections[currentSection].name =
+                    line.mid(1, line.length() - 2).trimmed();
+            continue;
+        }
+
+        if (currentSection < 0)
+            continue;
+
+        int separator = line.indexOf('=');
+        if (separator < 0)
+            continue;
+
+        QString key = line.left(separator).trimmed();
+        QString value = line.mid(separator + 1).trimmed();
+
+        sections[currentSection].values.insert(key, value);
+    }
+
+    return sections;
+}
+
+QVariantMap SettingsVpnModel::processWireGuardProvisioningFile(QFile &provisioningFile)
 {
     QString provisioningFileName = provisioningFile.fileName();
-    QSettings settings(provisioningFileName, QSettings::IniFormat);
-    QStringList groups = settings.childGroups();
+    QList<SettingsVpnModel::WireGuardSection> groups = getWireGuardGroups(provisioningFile);
     QVariantMap rv;
-    bool peerDone = false;
+
+    int peerCount = 0;
 
     for (const auto &group : groups) {
-        settings.beginGroup(group);
+        const auto &values = group.values;
 
-        if (group == QStringLiteral("Interface")) {
-            if (settings.contains("PrivateKey"))
-                rv.insert(QStringLiteral("WireGuard.PrivateKey"), settings.value(QStringLiteral("PrivateKey")));
+        if (group.name == QStringLiteral("Interface")) {
+            if (values.contains("PrivateKey"))
+                rv.insert(QStringLiteral("WireGuard.PrivateKey"), values.value(QStringLiteral("PrivateKey")));
 
             /* Optionals */
-            if (settings.contains(QStringLiteral("ListenPort")))
-                rv.insert(QStringLiteral("WireGuard.ListenPort"), settings.value(QStringLiteral("ListenPort")));
-            if (settings.contains(QStringLiteral("DNS")))
-                rv.insert(QStringLiteral("WireGuard.DNS"), settings.value(QStringLiteral("DNS")));
-            if (settings.contains(QStringLiteral("Address")))
+            if (values.contains(QStringLiteral("ListenPort")))
+                rv.insert(QStringLiteral("WireGuard.ListenPort"), values.value(QStringLiteral("ListenPort")));
+            if (values.contains(QStringLiteral("DNS")))
+                rv.insert(QStringLiteral("WireGuard.DNS"), values.value(QStringLiteral("DNS")));
+            if (values.contains(QStringLiteral("Address")))
                 rv.insert(QStringLiteral("WireGuard.Address"),
-                        settings.value(QStringLiteral("Address")).toStringList().join(","));
+                        values.value(QStringLiteral("Address")));
 
             /* Not used yet, keep for later */
-            //if (settings.contains("FwMark"))
-                //rv.insert(QStringLiteral("WireGuard.FwMark")), settings.value(QStringLiteral("FwMark"));
-        } else if (group == QStringLiteral("Peer") && !peerDone) {
-            if (settings.contains("PublicKey"))
-                rv.insert(QStringLiteral("WireGuard.PublicKey"), settings.value(QStringLiteral("PublicKey")));
+            //if (values.contains("FwMark"))
+                //rv.insert(QStringLiteral("WireGuard.FwMark")), values.value(QStringLiteral("FwMark"));
+        } else if (group.name == QStringLiteral("Peer")) {
+            QString wgPeer = QStringLiteral("WireGuard.Peer%1.").arg(peerCount);
+            int valueCount = 0;
+
+            if (values.contains("PublicKey")) {
+                rv.insert(wgPeer + QStringLiteral("PublicKey"),
+                        values.value(QStringLiteral("PublicKey")));
+                valueCount++;
+            }
 
             /* Optionals */
-            if (settings.contains(QStringLiteral("PresharedKey")))
-                rv.insert(QStringLiteral("WireGuard.PresharedKey"), settings.value(QStringLiteral("PresharedKey")));
-            if (settings.contains(QStringLiteral("AllowedIPs")))
-                rv.insert(QStringLiteral("WireGuard.AllowedIPs"),
-                        settings.value(QStringLiteral("AllowedIPs")).toStringList().join(","));
-            if (settings.contains(QStringLiteral("PersistentKeepalive")))
-                rv.insert(QStringLiteral("WireGuard.PersistentKeepalive"),
-                          settings.value(QStringLiteral("PersistentKeepalive")));
+            if (values.contains(QStringLiteral("PresharedKey"))) {
+                rv.insert(wgPeer + QStringLiteral("PresharedKey"),
+                        values.value(QStringLiteral("PresharedKey")));
+                valueCount++;
+            }
 
-            if (settings.contains(QStringLiteral("Endpoint"))) {
-                QString endpoint = settings.value(QStringLiteral("Endpoint")).toString();
+            if (values.contains(QStringLiteral("AllowedIPs"))) {
+                rv.insert(wgPeer + QStringLiteral("AllowedIPs"),
+                        values.value(QStringLiteral("AllowedIPs")));
+                valueCount++;
+            }
+
+            if (values.contains(QStringLiteral("PersistentKeepalive"))) {
+                rv.insert(wgPeer + QStringLiteral("PersistentKeepalive"),
+                        values.value(QStringLiteral("PersistentKeepalive")));
+                valueCount++;
+            }
+
+            if (values.contains(QStringLiteral("Endpoint"))) {
+                QString endpoint = values.value(QStringLiteral("Endpoint"));
+
                 /* Just use some dummy as the scheme part for QUrl to parse host and port. */
                 QUrl endpointUrl("wg://" + endpoint);
                 if (endpointUrl.isValid()) {
-                    rv.insert(QStringLiteral("Host"), endpointUrl.host());
+                    if (!peerCount)
+                        rv.insert(QStringLiteral("Host"), endpointUrl.host());
+
+                    rv.insert(wgPeer + QStringLiteral("Endpoint"), endpointUrl.host());
+                    /* Host is just backwards compatibility equal to endpoint, count as one. */
+                    valueCount++;
+
                     /* Port 0 is a wildcard and should not be used, -1 means it cannot be parsed */
-                    rv.insert(QStringLiteral("WireGuard.EndpointPort"), endpointUrl.port() > 0 ?
+                    rv.insert(wgPeer + QStringLiteral("EndpointPort"), endpointUrl.port() > 0 ?
                             QString::number(endpointUrl.port()) : QStringLiteral("51820"));
+                    valueCount++;
                 /* Parsing failed, try if the address is an IPv6 address without brackets. */
                 } else if (!endpoint.startsWith('[') && endpoint.indexOf(']') == -1) {
                     /* Add the IPv6 address as is, otherwise mark being as an invalid within <> */
                     QHostAddress hostAddr(endpoint);
-                    if (!hostAddr.isNull() && hostAddr.protocol() == QAbstractSocket::IPv6Protocol)
-                        rv.insert(QStringLiteral("Host"), endpoint);
-                    else
-                        rv.insert(QStringLiteral("Host"), "<" + endpoint + ">");
+                    if (!hostAddr.isNull() &&
+                            hostAddr.protocol() == QAbstractSocket::IPv6Protocol) {
+                        if (!peerCount)
+                            rv.insert(QStringLiteral("Host"), endpoint);
 
-                    rv.insert(QStringLiteral("WireGuard.EndpointPort"),
-                            QStringLiteral("51820"));
+                        rv.insert(wgPeer + QStringLiteral("Endpoint"), endpoint);
+                        /* Host is just backwards compatibility equal to endpoint, count as one. */
+                        valueCount++;
+                    } else {
+                        if (!peerCount) {
+                            rv.insert(QStringLiteral("Host"), "<" + endpoint + ">");
+                            valueCount++;
+                        }
+                        /* Do not add invalid endpoints */
+                    }
+
+                    rv.insert(wgPeer + QStringLiteral("EndpointPort"), QStringLiteral("51820"));
+                    valueCount++;
                 }
             }
 
-            /* ConnMan as of now supports only one peer settings */
-            peerDone = true;
+            if (valueCount)
+                peerCount++;
         }
-
-        settings.endGroup();
     }
 
     /* No name in the WireGuard config, use filename */
     rv.insert(QStringLiteral("Name"), QFileInfo(provisioningFile).baseName());
+    rv.insert(QStringLiteral("WireGuard.PeerCount"), QString::number(peerCount));
 
     return rv;
 }
