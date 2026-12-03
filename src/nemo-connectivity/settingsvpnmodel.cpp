@@ -1453,7 +1453,8 @@ QVariantMap SettingsVpnModel::processWireGuardProvisioningFile(const QFile &prov
             if (settings.contains(QStringLiteral("ListenPort")))
                 rv.insert(QStringLiteral("WireGuard.ListenPort"), settings.value(QStringLiteral("ListenPort")));
             if (settings.contains(QStringLiteral("DNS")))
-                rv.insert(QStringLiteral("WireGuard.DNS"), settings.value(QStringLiteral("DNS")));
+                rv.insert(QStringLiteral("WireGuard.DNS"),
+                        settings.value(QStringLiteral("DNS")).toStringList().join(","));
             if (settings.contains(QStringLiteral("Address")))
                 rv.insert(QStringLiteral("WireGuard.Address"),
                         settings.value(QStringLiteral("Address")).toStringList().join(","));
