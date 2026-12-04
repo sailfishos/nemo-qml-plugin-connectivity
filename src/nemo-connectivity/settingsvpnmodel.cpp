@@ -346,18 +346,26 @@ void SettingsVpnModel::onConnectionRemoved(const QString &path)
     }
 }
 
-void SettingsVpnModel::onConnectionsRefreshed()
+VpnConnection::ConnectionState SettingsVpnModel::getCurrentMaxState()
 {
-    qCDebug(lcVpnLog) << "VPN connections refreshed";
     QVector<VpnConnection*> connections = vpnManager()->connections();
 
-    // Check to see if the best state has changed
     VpnConnection::ConnectionState maxState = VpnConnection::Idle;
     for (VpnConnection *conn : connections) {
         trackConnection(conn);
 
         maxState = getMaxState(conn->state(), maxState);
     }
+
+    return maxState;
+}
+
+void SettingsVpnModel::onConnectionsRefreshed()
+{
+    qCDebug(lcVpnLog) << "VPN connections refreshed";
+
+    // Check to see if the best state has changed
+    VpnConnection::ConnectionState maxState = getCurrentMaxState();
 
     updateBestState(maxState);
 }
@@ -370,6 +378,12 @@ void SettingsVpnModel::onStateChanged()
 
     // Check to see if the best state has changed
     VpnConnection::ConnectionState maxState = getMaxState(conn->state(), VpnConnection::Idle);
+
+    // In case the VPNs are changed the disconnecting VPN might signal the idle state later than
+    // the connected one reports the ready state, thus, re-check the states.
+    if (maxState == VpnConnection::Idle)
+        maxState = getCurrentMaxState();
+
     updateBestState(maxState);
 }
 

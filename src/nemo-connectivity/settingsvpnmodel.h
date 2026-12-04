@@ -104,6 +104,7 @@ private:
     QVariantMap processL2tpProvisioningFile(QFile &provisioningFile);
     QVariantMap processPbkProvisioningFile(QFile &provisioningFile, const QString &type);
     QVariantMap processWireGuardProvisioningFile(const QFile &provisioningFile);
+    VpnConnection::ConnectionState getCurrentMaxState();
     void updateBestState(VpnConnection::ConnectionState maxState);
     void trackConnection(VpnConnection *connection);
 
